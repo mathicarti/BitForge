@@ -193,12 +193,48 @@ BF_status bank_clear_pixel(Sprite_bank *bank, uint16_t sprite, uint8_t x, uint8_
 }
 
 BF_status bank_save(const Sprite_bank *bank, const char *path)
+{   
+    if (bank == NULL || path == NULL)
+        return BF_ERR_ARGS;
+
+    // Getting output file
+    FILE * output_fp = fopen(path, "wb");
+    if (output_fp == NULL)
+        return BF_ERR_ALLOC;
+    
+    // Writing header
+    BF_header output_header = {
+        .identifier = BF_IDENTIFIER,
+        .version = BF_VERSION,
+        .width = bank->width,
+        .height = bank->height,
+        .orientation = bank->orientation,
+        .count = bank->count
+    };
+    if (fwrite(&output_header, BF_HEADER_SIZE, 1, output_fp) == 0)
+    {
+        fclose(output_fp);
+        return BF_ERR_IO;
+    }
+    // Write all sprite data
+    if (fwrite(bank->data, bank->count * bank->image_size, 1, output_fp) == 0)
+    {
+        fclose(output_fp);
+        return BF_ERR_IO;
+    }
+    fclose(output_fp);
+    return BF_OK;
+}
+
+// Checks that the input identifier is the same as the target identifier
+static uint8_t assert_identifier(const char input[], const char target[], uint16_t identifier_size)
 {
-    // TODO: fopen "wb", check NULL
-    //       pack the 10 header bytes into a small array (use write_u16_le)
-    //       fwrite header, then ONE fwrite for count * image_size payload
-    //       check each return value, fclose, return the status
-    return BF_ERR_ARGS;
+    for (int i = 0; i < identifier_size; i++)
+    {
+        if (input[i] != target[i])
+            return 0;
+    }
+    return 1;
 }
 
 BF_status bank_load(Sprite_bank *bank, const char *path)

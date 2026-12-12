@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 #define BF_IDENTIFIER_SIZE 4
-#define BF_HEADER_SIZE 10
+#define BF_HEADER_SIZE (6 + BF_IDENTIFIER_SIZE)
 #define BF_VERSION 1
 
 #define ORIENTATION_HORIZONTAL 0
@@ -35,6 +35,9 @@ typedef enum
  * Storage orientation: 0 (horizontal stacking), 1 (vertical stacking)
  * Image count: uint16_t
  */
+
+const uint8_t BF_IDENTIFIER[BF_IDENTIFIER_SIZE] = {'B', 'F', 'B', 'F'};
+
 typedef struct
 {
     uint8_t identifier[BF_IDENTIFIER_SIZE];
