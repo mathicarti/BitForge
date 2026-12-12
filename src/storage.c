@@ -200,7 +200,7 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
     // Getting output file
     FILE * output_fp = fopen(path, "wb");
     if (output_fp == NULL)
-        return BF_ERR_ALLOC;
+        return BF_ERR_OPEN;
     
     // Writing header
     BF_header output_header = {
@@ -212,13 +212,13 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
     };
     memcpy(output_header.identifier, BF_IDENTIFIER, BF_IDENTIFIER_SIZE);
 
-    if (fwrite(&output_header, BF_HEADER_SIZE, 1, output_fp) == 0)
+    if (fwrite(&output_header, BF_HEADER_SIZE, 1, output_fp) != 1)
     {
         fclose(output_fp);
         return BF_ERR_IO;
     }
     // Write all sprite data
-    if (fwrite(bank->data, bank->count * bank->image_size, 1, output_fp) == 0)
+    if (fwrite(bank->data, bank->count * bank->image_size, 1, output_fp) != 1)
     {
         fclose(output_fp);
         return BF_ERR_IO;
@@ -227,27 +227,92 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
     return BF_OK;
 }
 
-// Checks that the input identifier is the same as the target identifier
-static uint8_t assert_identifier(const char input[], const char target[], uint16_t identifier_size)
+// Checks that the input header is of the expected format
+static BF_status assert_header(const char header_bytes[BF_HEADER_SIZE])
 {
-    for (int i = 0; i < identifier_size; i++)
+    // Check identifier
+    for (int i = 0; i < BF_IDENTIFIER_SIZE; i++)
     {
-        if (input[i] != target[i])
-            return 0;
+        if (header_bytes[i] != BF_IDENTIFIER[i])
+            return BF_ERR_BAD_ID;
     }
-    return 1;
+    // Check version is correct, width and height is more than 0 and orientation is either 0 or 1
+    if (header_bytes[BF_IDENTIFIER_SIZE] != BF_VERSION)
+        return BF_ERR_BAD_VERSION;
+    
+    // ASSUMING LITTLE ENDIAN FOR SIMPLICITY (HAVEN'T CHECKED IF CORRECT)
+    uint16_t count = read_u16_le(&(header_bytes[BF_IDENTIFIER_SIZE + 4]));
+    
+    // Check if width and height is more than 0, orientation is either 0 or 1 and count is more than 0
+    if (header_bytes[BF_IDENTIFIER_SIZE + 1] == 0 || header_bytes[BF_IDENTIFIER_SIZE + 2] == 0 || 
+        header_bytes[BF_IDENTIFIER_SIZE + 3] > 1 || count < 1)
+        return BF_ERR_CORRUPT;
+    
+    return BF_OK;
 }
 
 BF_status bank_load(Sprite_bank *bank, const char *path)
 {
-    // TODO: follow the load pseudocode from before
-    //       validate magic, version, sizes, orientation
-    //       compare 10 + count * image_size to the real file size
-    //       allocate, ONE fread, close
-    //       only fill *bank on success
-
     if (bank == NULL || path == NULL)
         return BF_ERR_ARGS;
+
+    // Getting input file
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+        return BF_ERR_OPEN;
+
+    // Get the header from the file and check it
+    uint8_t header_bytes[BF_HEADER_SIZE] = {0};
+
+    if (fread(header_bytes, 1, BF_HEADER_SIZE, fp) != BF_HEADER_SIZE)
+    {
+        fclose(fp);
+        return BF_ERR_IO;
+    }
+    BF_status status_assert = assert_header(header_bytes);
+    if (status_assert != BF_OK)
+    {
+        fclose(fp);
+        return status_assert;
+    }
+    uint8_t width = header_bytes[BF_IDENTIFIER_SIZE + 1];
+    uint8_t height = header_bytes[BF_IDENTIFIER_SIZE + 2];
+    uint8_t orientation = header_bytes[BF_IDENTIFIER_SIZE + 3];
+    uint16_t count = read_u16_le(&(header_bytes[BF_IDENTIFIER_SIZE + 4]));
+
+    // Checking correct filesize
+    size_t image_size = bf_image_size(width, height, orientation);
+    size_t expected_filesize = BF_HEADER_SIZE + image_size * count;
+    fseek(fp, 0, SEEK_END);
+    size_t actual_filesize = ftell(fp);
+
+    if (actual_filesize != expected_filesize)
+        return BF_ERR_CORRUPT;
+
+    // Get image data from file
+    uint8_t *data = (uint8_t *) calloc(count, image_size);
+    if (data == NULL)
+    {
+        fclose(fp);
+        return BF_ERR_ALLOC;
+    }
+    
+    fseek(fp, BF_HEADER_SIZE, SEEK_SET);
+    if (fread(data, image_size, count, fp) != count)
+    {
+        free(data);
+        fclose(fp);
+        return BF_ERR_IO;
+    }
+    fclose(fp);
+
+    // Fill sprite bank
+    bank->width = width;
+    bank->height = height;
+    bank->orientation = orientation;
+    bank->count = bank->capacity = count;
+    bank->image_size = image_size;
+    bank->data = data;
 
     return BF_OK;
 }
