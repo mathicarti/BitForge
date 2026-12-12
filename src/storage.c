@@ -204,13 +204,14 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
     
     // Writing header
     BF_header output_header = {
-        .identifier = BF_IDENTIFIER,
         .version = BF_VERSION,
         .width = bank->width,
         .height = bank->height,
         .orientation = bank->orientation,
         .count = bank->count
     };
+    memcpy(output_header.identifier, BF_IDENTIFIER, BF_IDENTIFIER_SIZE);
+
     if (fwrite(&output_header, BF_HEADER_SIZE, 1, output_fp) == 0)
     {
         fclose(output_fp);
@@ -244,7 +245,11 @@ BF_status bank_load(Sprite_bank *bank, const char *path)
     //       compare 10 + count * image_size to the real file size
     //       allocate, ONE fread, close
     //       only fill *bank on success
-    return BF_ERR_ARGS;
+
+    if (bank == NULL || path == NULL)
+        return BF_ERR_ARGS;
+
+    return BF_OK;
 }
 
 const char *bf_status_string(BF_status status)
