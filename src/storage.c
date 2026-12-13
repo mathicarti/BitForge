@@ -319,6 +319,33 @@ BF_status bank_load(Sprite_bank *bank, const char *path)
 
 const char *bf_status_string(BF_status status)
 {
-    // TODO: switch returning a short message for each status
-    return "";
+    switch (status)
+    {
+    case BF_ERR_ARGS:
+        return "Function arguments not valid.";
+
+    case BF_ERR_ALLOC:
+        return "Failed to allocate memory.";
+    
+    case BF_ERR_OPEN:
+        return "Failed to open file.";
+    
+    case BF_ERR_IO:
+        return "Failed to read/write to file.";
+    
+    case BF_ERR_BAD_ID:
+        return "File identifier not valid.";
+    
+    case BF_ERR_BAD_VERSION:
+        return "BF file version not valid.";
+    
+    case BF_ERR_CORRUPT:
+        return "BF file corrupted.";
+
+    case BF_OK:
+        return "No issues.";
+
+    default:
+        return "Case not identified.";
+    }
 }
