@@ -9,14 +9,14 @@
 // File format stores multi-byte values low byte first, 
 // so saved files don't depend on the host CPU. 
 // Example: 0x19F2 -> {F2, 19}
-static void write_u16_le(uint8_t out[2], uint16_t value)
+static void write_u16_le(uint8_t *out, uint16_t value)
 {
     out[0] = (uint8_t) value & 0xFF;
     out[1] = (uint8_t) value >> BYTE; // unsigned; defined behaviour
 }
 
 // Inverse of write_u16_le: {F2, 19} -> 0x19F2.
-static uint16_t read_u16_le(const uint8_t in[2])
+static uint16_t read_u16_le(const uint8_t *in)
 {
     return (uint16_t) in[0] | (uint16_t) in[1] << BYTE;
 }
@@ -202,17 +202,17 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
     if (output_fp == NULL)
         return BF_ERR_OPEN;
     
-    // Writing header
-    BF_header output_header = {
-        .version = BF_VERSION,
-        .width = bank->width,
-        .height = bank->height,
-        .orientation = bank->orientation,
-        .count = bank->count
-    };
-    memcpy(output_header.identifier, BF_IDENTIFIER, BF_IDENTIFIER_SIZE);
+    // Writing header in little-endian format
+    uint8_t header_bytes[BF_HEADER_SIZE] = {0};
 
-    if (fwrite(&output_header, BF_HEADER_SIZE, 1, output_fp) != 1)
+    memcpy(&(header_bytes[0]), BF_IDENTIFIER, BF_IDENTIFIER_SIZE);
+    header_bytes[BF_IDENTIFIER_SIZE] = BF_VERSION;
+    header_bytes[BF_IDENTIFIER_SIZE + 1] = bank->width;
+    header_bytes[BF_IDENTIFIER_SIZE + 2] = bank->height;
+    header_bytes[BF_IDENTIFIER_SIZE + 3] = bank->orientation;
+    write_u16_le(&(header_bytes[BF_IDENTIFIER_SIZE + 4]), bank->count);
+
+    if (fwrite(&header_bytes, BF_HEADER_SIZE, 1, output_fp) != 1)
     {
         fclose(output_fp);
         return BF_ERR_IO;
@@ -228,7 +228,7 @@ BF_status bank_save(const Sprite_bank *bank, const char *path)
 }
 
 // Checks that the input header is of the expected format
-static BF_status assert_header(const char header_bytes[BF_HEADER_SIZE])
+static BF_status assert_header(const uint8_t header_bytes[BF_HEADER_SIZE])
 {
     // Check identifier
     for (int i = 0; i < BF_IDENTIFIER_SIZE; i++)
@@ -236,11 +236,11 @@ static BF_status assert_header(const char header_bytes[BF_HEADER_SIZE])
         if (header_bytes[i] != BF_IDENTIFIER[i])
             return BF_ERR_BAD_ID;
     }
-    // Check version is correct, width and height is more than 0 and orientation is either 0 or 1
+    // Check version is correct
     if (header_bytes[BF_IDENTIFIER_SIZE] != BF_VERSION)
         return BF_ERR_BAD_VERSION;
     
-    // ASSUMING LITTLE ENDIAN FOR SIMPLICITY (HAVEN'T CHECKED IF CORRECT)
+    // Reading sprite count in little-endian format
     uint16_t count = read_u16_le(&(header_bytes[BF_IDENTIFIER_SIZE + 4]));
     
     // Check if width and height is more than 0, orientation is either 0 or 1 and count is more than 0
